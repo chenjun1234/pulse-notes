@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: pulse-notes
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: UUID
+        sync: false
+      - key: PROXYIP_US
+        sync: false
+      - key: EXIT_MAP
+        sync: false
+      - key: PORT
+        value: "10000"

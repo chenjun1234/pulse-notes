@@ -1,0 +1,10 @@
+{
+  "name": "pulse-notes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node check.mjs",
+    "test": "node test.mjs",
+    "verify": "npm run check && npm test"
+  }
+}
