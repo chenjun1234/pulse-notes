@@ -142,9 +142,11 @@ async function isCloudflareTarget(host) {
   }
 }
 
+const CF_TLS_PORTS = new Set([443, 2053, 2083, 2087, 2096, 8443]);
+
 async function openStream(host, port, landingSpec) {
   const landing = parseLanding(landingSpec);
-  if (landing && await isCloudflareTarget(host)) {
+  if (landing && CF_TLS_PORTS.has(port) && await isCloudflareTarget(host)) {
     try {
       return await connectTcp(landing.hostname, landing.port);
     } catch {}
