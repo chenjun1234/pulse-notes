@@ -1,6 +1,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const ROUTES = new Set(['us', 'ca', 'kr', 'jp', 'cz', 'by', 'ge', 'tr']);
@@ -106,11 +107,51 @@ function connectTcp(hostname, port) {
   });
 }
 
+const CF_NETS = new net.BlockList();
+for (const [ip, prefix] of [
+  ['173.245.48.0', 20], ['103.21.244.0', 22], ['103.22.200.0', 22],
+  ['103.31.4.0', 22], ['141.101.64.0', 18], ['108.162.192.0', 18],
+  ['190.93.240.0', 20], ['188.114.96.0', 20], ['197.234.240.0', 22],
+  ['198.41.128.0', 17], ['162.158.0.0', 15], ['104.16.0.0', 13],
+  ['104.24.0.0', 14], ['172.64.0.0', 13], ['131.0.72.0', 22],
+]) {
+  CF_NETS.addSubnet(ip, prefix, 'ipv4');
+}
+for (const [ip, prefix] of [
+  ['2400:cb00::', 32], ['2606:4700::', 32], ['2803:f800::', 32],
+  ['2405:b500::', 32], ['2405:8100::', 32], ['2a06:98c0::', 29],
+  ['2c0f:f248::', 32],
+]) {
+  CF_NETS.addSubnet(ip, prefix, 'ipv6');
+}
+
+function ipInCloudflare(addr) {
+  const family = net.isIP(addr);
+  if (family === 4) return CF_NETS.check(addr, 'ipv4');
+  if (family === 6) return CF_NETS.check(addr, 'ipv6');
+  return false;
+}
+
+async function isCloudflareTarget(host) {
+  if (net.isIP(host)) return ipInCloudflare(host);
+  try {
+    const records = await dns.lookup(host, { all: true });
+    return records.some((r) => ipInCloudflare(r.address));
+  } catch {
+    return false;
+  }
+}
+
 async function openStream(host, port, landingSpec) {
+  const landing = parseLanding(landingSpec);
+  if (landing && await isCloudflareTarget(host)) {
+    try {
+      return await connectTcp(landing.hostname, landing.port);
+    } catch {}
+  }
   try {
     return await connectTcp(host, port);
   } catch (err) {
-    const landing = parseLanding(landingSpec);
     if (!landing) throw err;
     return await connectTcp(landing.hostname, landing.port);
   }
